@@ -259,7 +259,7 @@ export class OverviewPanelBelowWindowsHandler {
             widget.opacity = 1;
             let cClone = this._chromeClones.get(widget);
             if (!cClone) {
-                cClone = new Clutter.Clone({ source: widget, reactive: false });
+                cClone = new Clutter.Clone({ source: widget, reactive: false, visible: false });
                 this._chromeClones.set(widget, cClone);
                 this._bgLayer.add_child(cClone);
             }
@@ -290,7 +290,7 @@ export class OverviewPanelBelowWindowsHandler {
             if (!pClone) {
                 pClone = this._fallbackPanelClones.get(actor);
                 if (!pClone) {
-                    pClone = new Clutter.Clone({ source: actor, reactive: false });
+                    pClone = new Clutter.Clone({ source: actor, reactive: false, visible: false });
                     this._fallbackPanelClones.set(actor, pClone);
                 }
             }
@@ -324,7 +324,7 @@ export class OverviewPanelBelowWindowsHandler {
             bg.opacity = 0;
             let clone = this._bgClones.get(ws);
             if (!clone) {
-                clone = new Clutter.Clone({ source: bg, reactive: false });
+                clone = new Clutter.Clone({ source: bg, reactive: false, visible: false });
                 this._bgClones.set(ws, clone);
                 this._bgLayer.add_child(clone);
                 // WorkspaceBackground resets its opacity=255 inside overviewRoot (above _bgLayer)
