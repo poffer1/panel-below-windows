@@ -142,7 +142,7 @@ export default class PanelBelowWindowsPreferences extends ExtensionPreferences {
 
         const uiGroupPaddingRow = new Adw.SwitchRow({
             title: 'Offset Overview UI from Panel',
-            subtitle: 'Push Overview elements away from panels in UI Group mode without enabling struts',
+            subtitle: 'Move Overview elements down so they do not overlap with panel',
         });
         settings.bind(
             'overview-ui-group-padding',
@@ -179,7 +179,7 @@ export default class PanelBelowWindowsPreferences extends ExtensionPreferences {
 
         const desktopCloneRow = new Adw.SwitchRow({
             title: 'Use panel clone on desktop',
-            subtitle: 'Keep real panel in UI group and render a clone below windows instead of reparenting',
+            subtitle: 'Alternative approach to move panel below windows',
             active: settings.get_string('desktop-mode') === 'clone-below',
         });
         desktopCloneRow.connect('notify::active', () => {
