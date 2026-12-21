@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.panel-below-windows" path="/org/gnome/shell/extensions/panel-below-windows/">
+    <key name="desktop-mode" type="s">
+      <choices>
+        <choice value="reparent"/>
+        <choice value="clone-below"/>
+      </choices>
+      <default>'reparent'</default>
+      <summary>Desktop panel mode</summary>
+      <description>How panels behave on the desktop ('reparent' or 'clone-below').</description>
+    </key>
+
+    <key name="overview-mode" type="s">
+      <choices>
+        <choice value="ui-group"/>
+        <choice value="workspace-clone"/>
+        <choice value="ui-group-below-windows"/>
+      </choices>
+      <default>'ui-group-below-windows'</default>
+      <summary>Overview panel mode</summary>
+      <description>How panels behave when Overview is active ('ui-group', 'workspace-clone', or 'ui-group-below-windows').</description>
+    </key>
+
+    <key name="overview-ui-group-padding" type="b">
+      <default>true</default>
+      <summary>Offset Overview UI in UI Group mode</summary>
+      <description>Add edge padding to Overview UI elements so they do not overlap with panels when Overview mode is 'ui-group' or 'ui-group-below-windows', without enabling struts.</description>
+    </key>
+
+    <key name="workspace-switch-mode" type="s">
+      <choices>
+        <choice value="clone"/>
+        <choice value="reparent"/>
+        <choice value="reparent-below-windows"/>
+      </choices>
+      <default>'reparent-below-windows'</default>
+      <summary>Workspace switch panel mode</summary>
+      <description>How panels behave during workspace switch animations ('clone', 'reparent', or 'reparent-below-windows').</description>
+    </key>
+
+    <key name="workspace-switch-stationary-bg" type="b">
+      <default>false</default>
+      <summary>Keep wallpaper stationary during workspace switch</summary>
+      <description>When Workspace switch mode is 'reparent-below-windows', keep the wallpaper fixed instead of sliding it underneath the panel.</description>
+    </key>
+  </schema>
+</schemalist>

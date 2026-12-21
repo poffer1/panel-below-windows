@@ -1,0 +1,13 @@
+{
+    "uuid": "panel-below-windows@poffer1",
+    "name": "Panel Below Windows",
+    "url": "https://github.com/poffer1/panel-below-windows",
+    "description": "Places the GNOME panel below application windows while keeping panel buttons clickable and avoiding panel overlap in Overview and Workspace switches.",
+    "shell-version": [
+        "45",
+        "46",
+        "47",
+        "48"
+    ],
+    "settings-schema": "org.gnome.shell.extensions.panel-below-windows"
+}
