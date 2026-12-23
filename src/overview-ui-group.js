@@ -8,6 +8,7 @@ export class OverviewUiGroupHandler extends OverviewBaseHandler {
         this._paddedOverviewWidgets = new Set();
     }
 
+    /** Connects `Main.overview` `showing`/`hidden` signals to move panels on top and restore on close. */
     init() {
         Main.overview.connectObject(
             'showing', () => {
@@ -27,8 +28,10 @@ export class OverviewUiGroupHandler extends OverviewBaseHandler {
         );
     }
 
+    /** Returns `false` (`ui-group` mode uses the real panel rather than workspace clones). */
     isWorkspaceCloneActive() { return false; }
 
+    /** Restores panel opacity and re-applies the active mode after `overview-mode` changes. */
     onOverviewModeChanged() {
         if (!this._ext._isSwitchingWorkspace) {
             this._ext._restorePanelOpacity();
@@ -36,10 +39,14 @@ export class OverviewUiGroupHandler extends OverviewBaseHandler {
         }
     }
 
+    /** Toggles Overview search-bar top margin when `overview-ui-group-padding` changes. */
     onOverviewPaddingChanged() { this.updateOverviewPadding(Main.overview.visible && this._ext._overviewUiGroupPadding); }
+    /** Recalculates Overview search-bar top margin when monitor configuration changes. */
     onMonitorsChanged() { if (Main.overview.visible) this.updateOverviewPadding(this._ext._overviewUiGroupPadding); }
+    /** Recalculates Overview search-bar top margin when panel height changes. */
     onPanelAllocationChanged() { if (Main.overview.visible) this.updateOverviewPadding(this._ext._overviewUiGroupPadding); }
 
+    /** Restores panels to `uiGroup` at full opacity and applies Overview search-bar padding. */
     apply() {
         this._ext._desktopHandler?.onLeave?.();
         this._ext._restorePanelOpacity();
@@ -47,6 +54,7 @@ export class OverviewUiGroupHandler extends OverviewBaseHandler {
         this.updateOverviewPadding(this._ext._overviewUiGroupPadding);
     }
 
+    /** Returns the maximum visible panel height in pixels on `monitorIndex`. */
     _getPanelHeightForMonitor(monitorIndex = Main.layoutManager.primaryIndex) {
         let maxHeight = 0;
         for (const [actor] of this._ext._managedPanels) {
@@ -60,6 +68,7 @@ export class OverviewUiGroupHandler extends OverviewBaseHandler {
         return Math.round(maxHeight);
     }
 
+    /** Applies or clears `margin-top` on `_searchEntryBin` based on primary panel height. */
     updateOverviewPadding(enable) {
         for (const widget of this._paddedOverviewWidgets)
             safe(() => typeof widget.set_style === 'function' ? widget.set_style(null) : (widget.translation_y = 0));
@@ -77,6 +86,7 @@ export class OverviewUiGroupHandler extends OverviewBaseHandler {
         }
     }
 
+    /** Clears pending focus tracking, Overview padding, and `Main.overview` signal listeners. */
     destroy() {
         this._destroyFocusTracking();
         this.updateOverviewPadding(false);

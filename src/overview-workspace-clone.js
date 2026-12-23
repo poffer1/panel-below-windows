@@ -33,10 +33,12 @@ const RoundedClipEffect = GObject.registerClass({
         this._radiusLocation = this.get_uniform_location('u_radius');
     }
 
+    /** Injects the rounded-rectangle alpha-clipping GLSL fragment snippet into the Cogl pipeline. */
     vfunc_build_pipeline() {
         this.add_glsl_snippet(Cogl.SnippetHook.FRAGMENT, ROUNDED_CLIP_DECLARATIONS, ROUNDED_CLIP_CODE, false);
     }
 
+    /** Updates shader uniforms (`u_size`, `u_radius`) and queues a repaint when geometry or radius changes. */
     setParams(width, height, radius) {
         if (this._width === width && this._height === height && this._radius === radius) return;
         this._width = width;
@@ -56,6 +58,7 @@ export class OverviewWorkspaceCloneHandler extends OverviewBaseHandler {
         this._scrollAdjustments = new Set();
     }
 
+    /** Hooks `Workspace._init`, `WorkspacesView._init`, and `Main.overview` signals. */
     init(injectionManager) {
         const handler = this;
         injectionManager.overrideMethod(Workspace.prototype, '_init', original => function (...args) {
@@ -91,12 +94,18 @@ export class OverviewWorkspaceCloneHandler extends OverviewBaseHandler {
         Main.overview._overview?._controls?._stateAdjustment?.connectObject('notify::value', () => this.refreshAllOverviewWorkspaceClones(), this);
     }
 
+    /** Returns true while Overview is visible in `'workspace-clone'` mode. */
     isWorkspaceCloneActive() { return Main.overview.visible; }
+    /** Re-applies the active mode when `overview-mode` changes in GSettings. */
     onOverviewModeChanged() { if (!this._ext._isSwitchingWorkspace) this._ext._applyMode(this._ext._getActiveMode()); }
+    /** No-op (`workspace-clone` places panel clones inside workspaces rather than offsetting chrome). */
     onOverviewPaddingChanged() {}
+    /** Re-syncs scaled panel clones across all Overview workspaces on monitor changes. */
     onMonitorsChanged() { this.refreshAllOverviewWorkspaceClones(); }
+    /** Re-syncs scaled panel clones when panel dimensions change while Overview is open. */
     onPanelAllocationChanged() { if (this.isWorkspaceCloneActive()) this.refreshAllOverviewWorkspaceClones(); }
 
+    /** Hides real panels (`opacity = 0`), enforces Desktop stack order, and refreshes workspace clones. */
     apply() {
         this._ext._desktopHandler?.onLeave?.();
         this._ext._syncManagedPanels();
@@ -105,6 +114,7 @@ export class OverviewWorkspaceCloneHandler extends OverviewBaseHandler {
         this._ext._setPanelOpacity(0);
     }
 
+    /** Interpolates workspace background corner radius (`0–30 px`) from Overview state adjustment. */
     _getOverviewCornerRadius(ws) {
         const bg = ws?._background;
         if (!bg) return 0;
@@ -113,6 +123,7 @@ export class OverviewWorkspaceCloneHandler extends OverviewBaseHandler {
         return Util.lerp(0, BACKGROUND_CORNER_RADIUS_PX, progress);
     }
 
+    /** Attaches a GLSL-rounded-clipped clone container above `ws._background`. */
     registerOverviewWorkspace(ws) {
         if (!ws?._background || this._overviewWorkspaces.has(ws)) return;
         const clipEffect = new RoundedClipEffect();
@@ -141,6 +152,7 @@ export class OverviewWorkspaceCloneHandler extends OverviewBaseHandler {
         this._syncContainerTransform(ws);
     }
 
+    /** Mirrors `ws._background` scale, translation, and pivot point onto the clone container. */
     _syncContainerTransform(ws) {
         const entry = this._overviewWorkspaces.get(ws);
         const bg = ws?._background;
@@ -151,6 +163,7 @@ export class OverviewWorkspaceCloneHandler extends OverviewBaseHandler {
         entry.container.set_translation(bg.translation_x, bg.translation_y, bg.translation_z);
     }
 
+    /** Updates panel clone geometry, scale, and rounded corner radius for `ws`. */
     _syncOverviewWorkspaceClones(ws) {
         const entry = this._overviewWorkspaces.get(ws);
         const bg = ws?._background;
@@ -197,10 +210,12 @@ export class OverviewWorkspaceCloneHandler extends OverviewBaseHandler {
         this._syncContainerTransform(ws);
     }
 
+    /** Refreshes panel clones across all registered Overview workspaces. */
     refreshAllOverviewWorkspaceClones() {
         for (const ws of this._overviewWorkspaces.keys()) this._syncOverviewWorkspaceClones(ws);
     }
 
+    /** Destroys workspace panel clones and optionally disconnects workspace signal listeners. */
     clearAllOverviewWorkspaceClones(disconnectWorkspaces = false) {
         for (const [ws, entry] of this._overviewWorkspaces) {
             for (const clone of entry.clones) safe(() => clone.destroy());
@@ -218,6 +233,7 @@ export class OverviewWorkspaceCloneHandler extends OverviewBaseHandler {
         if (disconnectWorkspaces) this._overviewWorkspaces.clear();
     }
 
+    /** Clears focus tracking, workspace clones, scroll adjustment listeners, and Overview signals. */
     destroy() {
         this._destroyFocusTracking();
         this.clearAllOverviewWorkspaceClones(true);

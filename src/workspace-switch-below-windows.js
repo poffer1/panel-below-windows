@@ -13,18 +13,22 @@ export class WorkspaceSwitchBelowWindowsHandler extends WorkspaceSwitchBaseHandl
         this._transparentMonitorGroups = [];
     }
 
+    /** Cleans up Desktop Mode hover/clones and restores panel subtree reactivity. */
     apply() {
         this._ext._desktopHandler?.onLeave?.();
         this._ext._desktopHandler?.restoreAllPanelSubtrees?.();
     }
 
+    /** Builds sliding or stationary wallpaper layers below the panel when workspace switch begins. */
     _onSwitchStart(switchData) {
         if (!Main.overview.visible)
             this._ext._workspaceSwitchStationaryBg ? this._applyStationaryBg(switchData) : this._applySlidingBg(switchData);
     }
 
+    /** Restores original workspace backgrounds and destroys `_wsSwitchBgLayer` before switch finishes. */
     _onSwitchPreFinish() { this._clearBgLayer(); }
 
+    /** Creates `_wsSwitchBgLayer` below the lowest `monitorGroup` in `uiGroup`. */
     _createBgLayer(uiGroup, switchData) {
         this._clearBgLayer();
         this._ext._restorePanelOpacity();
@@ -37,6 +41,7 @@ export class WorkspaceSwitchBelowWindowsHandler extends WorkspaceSwitchBaseHandl
         if (lowestMonitorGroup) uiGroup.set_child_below_sibling(this._wsSwitchBgLayer, lowestMonitorGroup);
     }
 
+    /** Reparents visible managed panels into `uiGroup` directly above `_wsSwitchBgLayer`. */
     _stackPanelsAboveBgLayer(uiGroup) {
         let anchor = this._wsSwitchBgLayer;
         for (const [actor] of this._ext._managedPanels) {
@@ -47,10 +52,12 @@ export class WorkspaceSwitchBelowWindowsHandler extends WorkspaceSwitchBaseHandl
         }
     }
 
+    /** Resolves the monitor index for `monitorGroup` across GNOME Shell versions. */
     _getMonitorIndex(monitorGroup) {
         return monitorGroup._monitorIndex ?? monitorGroup._monitor?.index ?? monitorGroup.monitorIndex ?? Main.layoutManager.findIndexForActor(monitorGroup);
     }
 
+    /** Returns true if `monitorGroup` has no visible managed panel and should remain untouched. */
     _isStaticMonitor(monitorGroup) {
         const monIdx = this._getMonitorIndex(monitorGroup);
         for (const [actor] of this._ext._managedPanels) {
@@ -61,6 +68,7 @@ export class WorkspaceSwitchBelowWindowsHandler extends WorkspaceSwitchBaseHandl
         return true;
     }
 
+    /** Makes `monitorGroup` transparent and adds a monitor-clipped gap container to `_wsSwitchBgLayer`. */
     _createMonitorClip(monitorGroup) {
         monitorGroup.set_style('background-color: transparent;');
         this._transparentMonitorGroups.push(monitorGroup);
@@ -76,6 +84,7 @@ export class WorkspaceSwitchBelowWindowsHandler extends WorkspaceSwitchBaseHandl
         return { mon, monClip };
     }
 
+    /** Clones sliding workspace backgrounds into per-monitor clips beneath the stationary real panels. */
     _applySlidingBg(switchData) {
         const uiGroup = Main.layoutManager.uiGroup;
         if (!uiGroup || !switchData?.monitors?.length) return;
@@ -132,6 +141,7 @@ export class WorkspaceSwitchBelowWindowsHandler extends WorkspaceSwitchBaseHandl
         this._stackPanelsAboveBgLayer(uiGroup);
     }
 
+    /** Clones the active workspace background into a stationary per-monitor clip beneath the panel. */
     _applyStationaryBg(switchData) {
         const uiGroup = Main.layoutManager.uiGroup;
         if (!uiGroup || !switchData?.monitors?.length) return;
@@ -162,6 +172,7 @@ export class WorkspaceSwitchBelowWindowsHandler extends WorkspaceSwitchBaseHandl
         this._stackPanelsAboveBgLayer(uiGroup);
     }
 
+    /** Restores background opacities, `monitorGroup` styles, and destroys `_wsSwitchBgLayer`. */
     _clearBgLayer() {
         const wg = getWindowGroup();
         if (wg && !wg.visible) wg.visible = true;
@@ -186,6 +197,7 @@ export class WorkspaceSwitchBelowWindowsHandler extends WorkspaceSwitchBaseHandl
         this._wsSwitchBgLayer = null;
     }
 
+    /** Clears temporary background layers and resets workspace-switch state. */
     destroy() {
         this._clearBgLayer();
         super.destroy();

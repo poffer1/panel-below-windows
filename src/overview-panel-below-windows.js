@@ -5,6 +5,7 @@ import { getWindowGroup, OverviewBaseHandler, reparentActor, safe } from './desk
 
 const GEOM_SIGNALS = ['notify::allocation', 'notify::scale-x', 'notify::scale-y', 'notify::translation-x', 'notify::translation-y'];
 
+/** Returns `[x, y, width, height]` if `actor` is allocated with positive finite bounds, else `null`. */
 function getValidBounds(actor) {
     if (!actor?.has_allocation()) return null;
     const [x, y] = actor.get_transformed_position();
@@ -26,6 +27,7 @@ export class OverviewPanelBelowWindowsHandler extends OverviewBaseHandler {
         });
     }
 
+    /** Hooks `Workspace._init` and Overview `_stateAdjustment`/`showing`/`hiding`/`hidden` signals. */
     init(injectionManager) {
         const handler = this;
         injectionManager.overrideMethod(Workspace.prototype, '_init', original => function (...args) {
@@ -65,8 +67,10 @@ export class OverviewPanelBelowWindowsHandler extends OverviewBaseHandler {
         );
     }
 
+    /** Returns `false` (this handler keeps the panel stationary rather than cloning inside workspaces). */
     isWorkspaceCloneActive() { return false; }
 
+    /** Returns true while `'ui-group-below-windows'` is active and Overview is transitioning (`0 <-> 1`). */
     isUiGroupBelowWindowsActive() {
         const { overview } = Main;
         return this._ext._overviewMode === 'ui-group-below-windows' &&
@@ -74,6 +78,7 @@ export class OverviewPanelBelowWindowsHandler extends OverviewBaseHandler {
             (overview._overview?._controls?._stateAdjustment?.value ?? 1) < 0.99;
     }
 
+    /** Tears down `_bgLayer` if switching away from `'ui-group-below-windows'` and re-applies mode. */
     onOverviewModeChanged() {
         if (this._ext._overviewMode !== 'ui-group-below-windows') this._teardownLayer();
         if (!this._ext._isSwitchingWorkspace) {
@@ -82,21 +87,25 @@ export class OverviewPanelBelowWindowsHandler extends OverviewBaseHandler {
         }
     }
 
+    /** Updates top margin on Overview's search bar when `overview-ui-group-padding` changes. */
     onOverviewPaddingChanged() {
         const active = this._ext._overviewMode === 'ui-group-below-windows' &&
             (Main.overview.visible || Boolean(Main.layoutManager.overviewGroup?.visible));
         this.updateOverviewPadding(active && this._ext._overviewUiGroupPadding);
     }
 
+    /** Rebuilds `_bgLayer` and search padding when monitor layout changes. */
     onMonitorsChanged() {
         this._teardownLayer();
         if (Main.overview.visible) { this._syncTransition(); this.onOverviewPaddingChanged(); }
     }
 
+    /** Re-syncs `_bgLayer` geometry and search padding when panel dimensions change. */
     onPanelAllocationChanged() {
         if (Main.overview.visible) { this._syncTransition(); this.onOverviewPaddingChanged(); }
     }
 
+    /** Restores panels to `uiGroup` on Overview entry and initializes `_bgLayer` before frame 1. */
     apply() {
         this._ext._desktopHandler?.onLeave?.(false);
         this._ext._syncManagedPanels();
@@ -105,6 +114,7 @@ export class OverviewPanelBelowWindowsHandler extends OverviewBaseHandler {
         this.onOverviewPaddingChanged();
     }
 
+    /** Applies or clears `margin-top` on `_searchEntryBin` to prevent panel overlap. */
     updateOverviewPadding(enable) {
         safe(() => this._paddedSearchBin?.set_style(null));
         this._paddedSearchBin = null;
@@ -115,6 +125,7 @@ export class OverviewPanelBelowWindowsHandler extends OverviewBaseHandler {
             this._paddedSearchBin = searchBin;
         }
     }
+    /** Stacks chrome clones, wallpaper clones, and panel clones inside `_bgLayer` during `0 <-> 1`. */
     _syncTransition(forceActive = false) {
         if (this._ext._overviewMode !== 'ui-group-below-windows') return;
         const stateVal = Main.overview._overview?._controls?._stateAdjustment?.value ?? 1;
@@ -199,12 +210,14 @@ export class OverviewPanelBelowWindowsHandler extends OverviewBaseHandler {
         }
     }
 
+    /** Destroys the wallpaper clone for `ws` and restores `ws._background.opacity = 255`. */
     _destroyBgClone(ws) {
         safe(() => this._bgClones.get(ws)?.destroy());
         this._bgClones.delete(ws);
         safe(() => { ws?._background?.disconnectObject(this); if (ws?._background) ws._background.opacity = 255; });
     }
 
+    /** Restores chrome opacities, returns persistent panel clones to `windowGroup`, and destroys `_bgLayer`. */
     _teardownLayer() {
         for (const [widget, clone] of this._chromeClones) { safe(() => { widget.opacity = 255; }); safe(() => clone.destroy()); }
         for (const [, clone] of this._fallbackPanelClones) safe(() => clone.destroy());
@@ -220,6 +233,7 @@ export class OverviewPanelBelowWindowsHandler extends OverviewBaseHandler {
         this._bgLayer = null;
     }
 
+    /** Clears focus tracking, search padding, `_bgLayer`, and all Overview/Workspace signal listeners. */
     destroy() {
         this._destroyFocusTracking();
         this.updateOverviewPadding(false);

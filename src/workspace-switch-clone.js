@@ -10,17 +10,21 @@ export class WorkspaceSwitchCloneHandler extends WorkspaceSwitchBaseHandler {
         this._wsClones = new Set();
     }
 
+    /** Cleans up Desktop Mode state and disables panel subtree reactivity during workspace switch. */
     apply() {
         this._ext._desktopHandler?.onLeave?.();
         this._ext._desktopHandler?.disableAllPanelSubtrees?.();
     }
 
+    /** Attaches non-reactive panel clones inside each sliding `WorkspaceGroup` when Overview is closed. */
     _onSwitchStart(switchData) {
         if (!Main.overview.visible) this._attachClones(switchData);
     }
 
+    /** Clears tracked workspace clone references after `WorkspaceAnimationController` finishes. */
     _onSwitchPostFinish() { this._wsClones.clear(); }
 
+    /** Creates and stacks panel clones above `wsGroup._background` on monitors with visible panels. */
     _attachClones(switchData) {
         if (!switchData?.monitors) return;
         const panels = [...this._ext._managedPanels.keys()];
@@ -56,6 +60,7 @@ export class WorkspaceSwitchCloneHandler extends WorkspaceSwitchBaseHandler {
         this._ext._setPanelOpacity(0);
     }
 
+    /** Destroys any active workspace panel clones and resets switch state. */
     destroy() {
         for (const clone of this._wsClones) safe(() => clone.destroy());
         this._wsClones.clear();
