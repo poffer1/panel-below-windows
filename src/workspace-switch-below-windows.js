@@ -98,10 +98,9 @@ export class WorkspaceSwitchBelowWindowsHandler {
             }
         }
 
-        this._wsSwitchBgLayer = new St.Widget({
+        this._wsSwitchBgLayer = new Clutter.Actor({
             reactive: false,
             clip_to_allocation: true,
-            style_class: 'workspace-animation',
             x: 0,
             y: 0,
             width: global.stage.width,
@@ -129,16 +128,14 @@ export class WorkspaceSwitchBelowWindowsHandler {
      * Clones sliding workspace backgrounds into `_wsSwitchBgLayer` beneath the stationary real panels.
      */
     _isStaticMonitor(monitorGroup) {
-        const mon = monitorGroup._monitor ??
-            Main.layoutManager.monitors?.[monitorGroup.monitorIndex ?? 0];
-        if (!mon)
-            return false;
-
+        const monIdx = monitorGroup._monitorIndex ??
+            monitorGroup._monitor?.index ??
+            Main.layoutManager.findIndexForActor(monitorGroup);
         for (const [actor] of this._ext._managedPanels) {
             if (!actor.visible)
                 continue;
             const actorMon = Main.layoutManager.findMonitorForActor(actor);
-            if (!actorMon || actorMon.index === mon.index)
+            if (!actorMon || actorMon.index === monIdx)
                 return false;
         }
         return true;
