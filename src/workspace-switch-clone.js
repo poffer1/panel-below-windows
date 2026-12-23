@@ -95,10 +95,13 @@ export class WorkspaceSwitchCloneHandler {
                     if (monitor && monitor.index !== monitorGroup._monitor?.index)
                         continue;
 
+                    const [ax, ay] = actor.get_transformed_position();
+                    const srcX = Number.isFinite(ax) ? ax : actor.x;
+                    const srcY = Number.isFinite(ay) ? ay : actor.y;
                     const clone = new Clutter.Clone({
                         source: actor,
-                        x: actor.x - monitorGroup.x,
-                        y: actor.y - monitorGroup.y,
+                        x: srcX - monitorGroup.x,
+                        y: srcY - monitorGroup.y,
                         width: actor.width,
                         height: actor.height,
                     });

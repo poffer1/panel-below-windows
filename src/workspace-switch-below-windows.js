@@ -166,15 +166,25 @@ export class WorkspaceSwitchBelowWindowsHandler {
                     return { src, clone, origOpacity };
                 });
 
+                const mon = monitorGroup._monitor ??
+                    Main.layoutManager.monitors?.[monitorGroup.monitorIndex ?? 0];
                 const syncLayers = () => {
                     try {
                         for (const { src, clone } of clones) {
-                            if (!src.has_allocation?.())
-                                continue;
-                            const [tx, ty] = src.get_transformed_position();
-                            const [tw, th] = src.get_transformed_size();
+                            let [tx, ty] = src.has_allocation?.()
+                                ? src.get_transformed_position()
+                                : [NaN, NaN];
+                            let [tw, th] = src.has_allocation?.()
+                                ? src.get_transformed_size()
+                                :;
+                            if ((!Number.isFinite(tw) || tw <= 0 || !Number.isFinite(th) || th <= 0) && mon) {
+                                tx = (monitorGroup.x ?? mon.x) + (wsGroup.x ?? 0) + (wsGroup.translation_x ?? 0);
+                                ty = (monitorGroup.y ?? mon.y) + (wsGroup.y ?? 0) + (wsGroup.translation_y ?? 0);
+                                tw = mon.width;
+                                th = mon.height;
+                            }
                             if (!Number.isFinite(tx) || !Number.isFinite(ty) ||
-                                !Number.isFinite(tw) || !Number.isFinite(th) || tw <= 0 || th <= 0)
+                                !Number.isFinite(tw) || !Number.isFinite(th) || tw <= 0 || bh_check(th))
                                 continue;
                             clone.set_position(Math.round(tx), Math.round(ty));
                             clone.set_size(Math.round(tw), Math.round(th));
@@ -182,6 +192,11 @@ export class WorkspaceSwitchBelowWindowsHandler {
                         }
                     } catch {}
                 };
+                const bh_check = h => h <= 0;
+
+                for (const { src } of clones) {
+                    src.connectObject('notify::allocation', syncLayers, this);
+                }
 
                 wsGroup.connectObject(
                     'notify::allocation', syncLayers,
@@ -291,6 +306,7 @@ export class WorkspaceSwitchBelowWindowsHandler {
             try { monitorGroup.set_style(null); } catch {}
             for (const item of clones) {
                 try {
+                    try { item.src?.disconnectObject(this); } catch {}
                     if (item.clone) {
                         item.src.opacity = item.origOpacity ?? 255;
                         item.clone.destroy();

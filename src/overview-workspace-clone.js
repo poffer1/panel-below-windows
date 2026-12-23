@@ -353,7 +353,14 @@ export class OverviewWorkspaceCloneHandler {
             const source = clone.source;
             if (!source)
                 continue;
-            clone.set_position((source.x - monitor.x) * scaleX, (source.y - monitor.y) * scaleY);
+            const [sx, sy] = source.get_transformed_position();
+            const srcX = Number.isFinite(sx) ? sx : source.x;
+            const srcY = Number.isFinite(sy) ? sy : source.y;
+            const srcW = source.width > 0 ? source.width : monitor.width;
+            const srcH = source.height > 0 ? source.height : 0;
+            if (srcW > 0 && srcH > 0)
+                clone.set_size(srcW, srcH);
+            clone.set_position((srcX - monitor.x) * scaleX, (srcY - monitor.y) * scaleY);
             clone.set_scale(scaleX, scaleY);
         }
 
