@@ -86,9 +86,9 @@ export class WorkspaceSwitchBelowWindowsHandler {
         this._clearBgLayer();
         this._ext._restorePanelOpacity();
 
-        const windowGroup = getWindowGroup();
-        if (windowGroup)
-            windowGroup.visible = false;
+        // Keep windowGroup visible so monitors excluded from switchData.monitors
+        // (when workspaces-only-on-primary is true) continue showing their live
+        // wallpaper and windows instead of a blank grey screen.
 
         let lowestMonitorGroup = null;
         for (const child of uiGroup.get_children()) {
@@ -260,7 +260,7 @@ export class WorkspaceSwitchBelowWindowsHandler {
 
         this._createBgLayer(uiGroup, switchData);
         const bgGroup = Main.layoutManager._backgroundGroup;
-        if (bgGroup)
+        if (bgGroup && switchData.monitors.length >= (Main.layoutManager.monitors?.length ?? 1))
             bgGroup.visible = false;
 
         const activeWsIndex = global.workspace_manager.get_active_workspace_index();
