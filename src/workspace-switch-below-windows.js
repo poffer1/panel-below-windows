@@ -157,9 +157,10 @@ export class WorkspaceSwitchBelowWindowsHandler {
 
             const mon = monitorGroup._monitor ??
                 Main.layoutManager.monitors?.[monitorGroup.monitorIndex ?? 0];
-            const monClip = new Clutter.Actor({
+            const monClip = new St.Widget({
                 reactive: false,
                 clip_to_allocation: true,
+                style_class: 'workspace-animation',
                 x: mon ? Math.round(mon.x) : Math.round(monitorGroup.x),
                 y: mon ? Math.round(mon.y) : Math.round(monitorGroup.y),
                 width: mon ? Math.round(mon.width) : Math.round(monitorGroup.width || global.stage.width),
