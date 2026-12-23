@@ -75,6 +75,9 @@ export class WorkspaceSwitchCloneHandler {
         const panels = [...this._ext._managedPanels.keys()];
 
         for (const monitorGroup of switchData.monitors) {
+            const mon = monitorGroup._monitor ??
+                Main.layoutManager.monitors?.[monitorGroup.monitorIndex ?? 0];
+
             for (const wsGroup of monitorGroup._workspaceGroups ?? []) {
                 let anchor = wsGroup._background?.get_parent() === wsGroup
                     ? wsGroup._background
@@ -91,19 +94,25 @@ export class WorkspaceSwitchCloneHandler {
                     if (!actor.visible)
                         continue;
 
-                    const monitor = Main.layoutManager.findMonitorForActor(actor);
-                    if (monitor && monitor.index !== monitorGroup._monitor?.index)
+                    const actorMon = Main.layoutManager.findMonitorForActor(actor);
+                    if (actorMon && mon && actorMon.index !== mon.index)
                         continue;
 
+                    const targetMon = actorMon ?? mon;
                     const [ax, ay] = actor.get_transformed_position();
                     const srcX = Number.isFinite(ax) ? ax : actor.x;
                     const srcY = Number.isFinite(ay) ? ay : actor.y;
+                    const localX = targetMon ? Math.round(srcX - targetMon.x) : 0;
+                    const localY = targetMon ? Math.round(srcY - targetMon.y) : 0;
+                    const w = Math.round(actor.width > 0 ? actor.width : (targetMon?.width ?? 0));
+                    const h = Math.round(actor.height);
+
                     const clone = new Clutter.Clone({
                         source: actor,
-                        x: srcX - monitorGroup.x,
-                        y: srcY - monitorGroup.y,
-                        width: actor.width,
-                        height: actor.height,
+                        x: localX,
+                        y: localY,
+                        width: w,
+                        height: h,
                     });
 
                     wsGroup.add_child(clone);
