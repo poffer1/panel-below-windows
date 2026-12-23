@@ -136,6 +136,9 @@ export class WorkspaceSwitchBelowWindowsHandler {
         this._createBgLayer(uiGroup, switchData);
 
         for (const monitorGroup of switchData.monitors) {
+            if ((monitorGroup._workspaceGroups?.length ?? 0) <= 1)
+                continue;
+
             monitorGroup.set_style('background-color: transparent;');
             this._transparentMonitorGroups.push(monitorGroup);
 
@@ -259,13 +262,19 @@ export class WorkspaceSwitchBelowWindowsHandler {
             return;
 
         this._createBgLayer(uiGroup, switchData);
+        const switchingCount = switchData.monitors.filter(
+            mg => (mg._workspaceGroups?.length ?? 0) > 1
+        ).length;
         const bgGroup = Main.layoutManager._backgroundGroup;
-        if (bgGroup && switchData.monitors.length >= (Main.layoutManager.monitors?.length ?? 1))
+        if (bgGroup && switchingCount >= (Main.layoutManager.monitors?.length ?? 1))
             bgGroup.visible = false;
 
         const activeWsIndex = global.workspace_manager.get_active_workspace_index();
 
         for (const monitorGroup of switchData.monitors) {
+            if ((monitorGroup._workspaceGroups?.length ?? 0) <= 1)
+                continue;
+
             monitorGroup.set_style('background-color: transparent;');
             this._transparentMonitorGroups.push(monitorGroup);
 
