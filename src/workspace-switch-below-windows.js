@@ -276,11 +276,6 @@ export class WorkspaceSwitchBelowWindowsHandler {
             return;
 
         this._createBgLayer(uiGroup, switchData);
-        const switchingCount = switchData.monitors.filter(mg => !this._isStaticMonitor(mg)).length;
-        const bgGroup = Main.layoutManager._backgroundGroup;
-        if (bgGroup && switchingCount >= (Main.layoutManager.monitors?.length ?? 1))
-            bgGroup.visible = false;
-
         const activeWsIndex = global.workspace_manager.get_active_workspace_index();
 
         for (const monitorGroup of switchData.monitors) {
@@ -290,47 +285,68 @@ export class WorkspaceSwitchBelowWindowsHandler {
             monitorGroup.set_style('background-color: transparent;');
             this._transparentMonitorGroups.push(monitorGroup);
 
-            const monX = monitorGroup.x;
-            const monY = monitorGroup.y;
-            const monW = monitorGroup.width || monitorGroup._monitor?.width || global.stage.width;
-            const monH = monitorGroup.height || monitorGroup._monitor?.height || global.stage.height;
+            const monIdx = monitorGroup._monitorIndex ??
+                monitorGroup._monitor?.index ??
+                monitorGroup.monitorIndex ??
+                Main.layoutManager.findIndexForActor(monitorGroup);
+            const mon = Main.layoutManager.monitors?.[monIdx];
+            const monX = mon ? Math.round(mon.x) : Math.round(monitorGroup.x);
+            const monY = mon ? Math.round(mon.y) : Math.round(monitorGroup.y);
+            const monW = mon ? Math.round(mon.width) : Math.round(monitorGroup.width || global.stage.width);
+            const monH = mon ? Math.round(mon.height) : Math.round(monitorGroup.height || global.stage.height);
+
+            const monClip = new St.Widget({
+                reactive: false,
+                clip_to_allocation: true,
+                style_class: 'workspace-animation',
+                x: monX,
+                y: monY,
+                width: monW,
+                height: monH,
+            });
+            this._wsSwitchBgLayer.add_child(monClip);
 
             const wsGroups = monitorGroup._workspaceGroups ?? [];
             const stationaryWsGroup =
                 wsGroups.find(g => g.workspace?.index() === activeWsIndex) ?? wsGroups[0];
 
+            const clones = [];
             for (const wsGroup of wsGroups) {
                 const bg = wsGroup._background;
                 if (!bg)
                     continue;
 
+                const origOpacity = bg.opacity;
+                bg.opacity = 0;
+
                 if (wsGroup === stationaryWsGroup) {
-                    const origX = bg.x;
-                    const origY = bg.y;
-                    const origW = bg.width;
-                    const origH = bg.height;
-                    reparentActor(bg, this._wsSwitchBgLayer);
-                    bg.set_position(Math.round(monX), Math.round(monY));
-                    bg.set_size(monW, monH);
-                    bg.visible = true;
-                    this._wsSwitchBgClones.push({
-                        clones: [{ src: bg, origX, origY, origW, origH }],
-                        wsGroup,
-                        monitorGroup,
+                    const clone = new Clutter.Clone({
+                        source: bg,
+                        reactive: false,
+                        x: 0,
+                        y: 0,
+                        width: monW,
+                        height: monH,
                     });
+                    monClip.add_child(clone);
+                    clones.push({ src: bg, clone, origOpacity });
                 } else {
-                    bg.visible = false;
-                    this._hiddenSwitchBackgrounds.push(bg);
+                    clones.push({ src: bg, clone: null, origOpacity });
                 }
+            }
+
+            if (clones.length > 0 && stationaryWsGroup) {
+                this._wsSwitchBgClones.push({
+                    clones,
+                    wsGroup: stationaryWsGroup,
+                    monitorGroup,
+                });
             }
         }
 
         this._stackPanelsAboveBgLayer(uiGroup);
     }
 
-    /**
-     * Restores original workspace backgrounds, `windowGroup` visibility, and destroys `_wsSwitchBgLayer`.
-     */
     _clearBgLayer() {
         const windowGroup = getWindowGroup();
         if (windowGroup && !windowGroup.visible)
@@ -347,9 +363,9 @@ export class WorkspaceSwitchBelowWindowsHandler {
             for (const item of clones) {
                 try {
                     try { item.src?.disconnectObject(this); } catch {}
-                    if (item.clone) {
+                    if (item.clone !== undefined) {
                         item.src.opacity = item.origOpacity ?? 255;
-                        item.clone.destroy();
+                        item.clone?.destroy();
                     } else if (wsGroup.get_parent()) {
                         reparentActor(item.src, wsGroup);
                         item.src.set_position(item.origX, item.origY);
