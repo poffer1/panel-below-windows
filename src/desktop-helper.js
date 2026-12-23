@@ -1,152 +1,179 @@
+import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import { WorkspaceAnimationController } from 'resource:///org/gnome/shell/ui/workspaceAnimation.js';
 
-/**
- * Returns the compositor window group (`global.compositor.get_window_group()`
- * with a fallback to `global.window_group`).
- *
- * Called by: Desktop (`desktop.js`), Desktop Clone (`desktop-clone.js`),
- * and `extension.js` (signal setup, teardown, and panel discovery).
- */
+export const safe = fn => { try { fn(); } catch {} };
+
 export function getWindowGroup() {
     return global.compositor?.get_window_group?.() ?? global.window_group;
 }
 
-/**
- * Determines whether a Clutter actor is a primary or multi-monitor panel
- * container (e.g., `Main.layoutManager.panelBox` or `panelBox*`), handling
- * parent hierarchy checks when `useClone` is enabled.
- *
- * Called by: `extension.js` (`_discoverPanelActors`).
- */
 export function isPanelActor(actor, useClone = false) {
     if (!actor)
         return false;
-
     if (useClone) {
-        const panelBox = Main.layoutManager.panelBox;
-        const uiGroup = Main.layoutManager.uiGroup;
-        const windowGroup = getWindowGroup();
-
-        if (actor === uiGroup || actor === windowGroup || actor === global.stage)
+        const { uiGroup } = Main.layoutManager;
+        const wg = getWindowGroup();
+        if (actor === uiGroup || actor === wg || actor === global.stage)
             return false;
-
         const parent = actor.get_parent();
-        if (parent !== uiGroup && parent !== windowGroup)
+        if (parent !== uiGroup && parent !== wg)
             return false;
-
-        if (panelBox && actor !== panelBox && actor.contains?.(panelBox))
+        if (Main.layoutManager.panelBox && actor !== Main.layoutManager.panelBox && actor.contains?.(Main.layoutManager.panelBox))
             return true;
-
-        if (actor === panelBox)
-            return true;
-
-        const name = (actor.get_name() || '').toLowerCase();
-        return name.includes('panelbox');
     }
-
-    if (actor === Main.layoutManager.panelBox)
-        return true;
-
-    const name = (actor.get_name() || '').toLowerCase();
-    return name.includes('panelbox');
+    return actor === Main.layoutManager.panelBox ||
+        (actor.get_name() || '').toLowerCase().includes('panelbox');
 }
 
-/**
- * Toggles pointer reactivity on a panel container and its inner boxes
- * (`_leftBox`, `_centerBox`, `_rightBox`) so empty panel space can be made click-through.
- *
- * Called by: Desktop Clone (`desktop-clone.js` on `onPanelUntracked`)
- * and `extension.js` (`_syncManagedPanels`, `_syncInputRegions`, `_restorePanelsToUiGroup`).
- */
 export function setPanelContainersReactive(panelActor, reactive) {
     panelActor.reactive = reactive;
-
     if (panelActor === Main.layoutManager.panelBox && Main.panel) {
         Main.panel.reactive = reactive;
-        if (Main.panel._leftBox)
-            Main.panel._leftBox.reactive = reactive;
-        if (Main.panel._centerBox)
-            Main.panel._centerBox.reactive = reactive;
-        if (Main.panel._rightBox)
-            Main.panel._rightBox.reactive = reactive;
+        for (const box of [Main.panel._leftBox, Main.panel._centerBox, Main.panel._rightBox]) {
+            if (box) box.reactive = reactive;
+        }
     }
 }
 
-/**
- * Safely moves a Clutter actor from its current parent to `targetParent`
- * if both exist and differ.
- *
- * Called by: Desktop (`desktop.js` in `enforceStackOrder`)
- * and `extension.js` (`_restorePanelsToUiGroup`).
- */
 export function reparentActor(actor, targetParent) {
     if (!actor || !targetParent)
         return;
-
     const parent = actor.get_parent();
     if (parent === targetParent)
         return;
-
-    if (parent)
-        parent.remove_child(actor);
+    parent?.remove_child(actor);
     targetParent.add_child(actor);
 }
 
-/**
- * Aligns a `Clutter.Clone` to its source actor using parent-local integer coordinates
- * so subpixel rounding or parent group offsets never cause blur or drift.
- */
+export function stackAboveDesktop(windowGroup, actors, ignoreSet, isDesktopFn) {
+    const bgGroup = Main.layoutManager._backgroundGroup;
+    let anchor = bgGroup?.get_parent() === windowGroup ? bgGroup : null;
+    for (const child of windowGroup.get_children()) {
+        if (ignoreSet.has(child)) continue;
+        if (child === bgGroup || (child instanceof Meta.WindowActor && isDesktopFn(child.get_meta_window())))
+            anchor = child;
+    }
+    for (const actor of actors) {
+        if (actor?.get_parent() !== windowGroup) continue;
+        if (anchor) {
+            if (actor.get_previous_sibling() !== anchor)
+                windowGroup.set_child_above_sibling(actor, anchor);
+        } else if (windowGroup.get_first_child() !== actor) {
+            windowGroup.set_child_below_sibling(actor, null);
+        }
+        anchor = actor;
+    }
+}
+
 export function syncCloneGeometry(actor, clone) {
     const parent = clone?.get_parent();
-    if (!parent)
-        return;
-
+    if (!parent) return;
     const [tx, ty] = actor.get_transformed_position();
     const [ok, lx, ly] = parent.transform_stage_point(tx, ty);
     const x = Math.round(ok && Number.isFinite(lx) ? lx : (Number.isFinite(tx) ? tx : actor.x));
     const y = Math.round(ok && Number.isFinite(ly) ? ly : (Number.isFinite(ty) ? ty : actor.y));
     if (Number.isFinite(x) && Number.isFinite(y))
         clone.set_position(x, y);
-
     const w = Math.round(actor.width);
     const h = Math.round(actor.height);
-    if (Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) {
-        if (clone.width !== w || clone.height !== h)
-            clone.set_size(w, h);
-    }
+    if (w > 0 && h > 0 && (clone.width !== w || clone.height !== h))
+        clone.set_size(w, h);
     clone.visible = actor.visible;
 }
 
-/**
- * Recursively disables `reactive` and clears `hover` across `rootActor`'s subtree,
- * recording modified nodes in `disabledSet` so they can be restored later.
- */
 export function disableSubtreeReactivity(rootActor, disabledSet) {
     const stack = [rootActor];
     while (stack.length > 0) {
         const node = stack.pop();
-        if (node.reactive) {
-            node.reactive = false;
-            disabledSet.add(node);
-        }
-        if (node.hover)
-            node.hover = false;
-
-        for (const child of node.get_children?.() ?? [])
-            stack.push(child);
+        if (node.reactive) { node.reactive = false; disabledSet.add(node); }
+        if (node.hover) node.hover = false;
+        for (const child of node.get_children?.() ?? []) stack.push(child);
     }
 }
 
-/**
- * Restores `reactive = true` on all nodes recorded in `disabledSet` and clears the set.
- */
 export function restoreSubtreeReactivity(disabledSet) {
-    for (const node of disabledSet) {
-        try {
-            node.reactive = true;
-        } catch {
-            // Ignore destroyed actor
-        }
-    }
+    for (const node of disabledSet) safe(() => { node.reactive = true; });
     disabledSet.clear();
+}
+
+/** Shared base handler for Overview modes: defers focus on windows opened during Overview. */
+export class OverviewBaseHandler {
+    constructor(ext) {
+        this._ext = ext;
+        this._pendingFocusWindow = null;
+        this._pendingWindowActors = new Set();
+    }
+
+    onWindowCreated(metaWindow) {
+        if (metaWindow.get_window_type() !== Meta.WindowType.NORMAL) return;
+        if (Main.overview.visible) this.setPendingFocusWindow(metaWindow);
+        const actor = metaWindow.get_compositor_private();
+        if (!actor) return;
+        this._pendingWindowActors.add(actor);
+        actor.connectObject(
+            'first-frame', () => {
+                this._pendingWindowActors.delete(actor);
+                safe(() => actor.disconnectObject(this));
+                Main.overview.visible ? this.setPendingFocusWindow(metaWindow) : this._activateIfUnfocused(metaWindow);
+            },
+            'destroy', () => this._pendingWindowActors.delete(actor),
+            this
+        );
+    }
+
+    setPendingFocusWindow(metaWindow) {
+        safe(() => this._pendingFocusWindow?.disconnectObject(this));
+        this._pendingFocusWindow = metaWindow;
+        metaWindow?.connectObject('unmanaging', () => this.setPendingFocusWindow(null), this);
+    }
+
+    _activateIfUnfocused(metaWindow) {
+        if (!metaWindow || metaWindow.has_focus()) return;
+        const focused = global.display.focus_window;
+        if (!focused || this._ext._isDesktopWindow(focused) || metaWindow.demands_attention)
+            Main.activateWindow(metaWindow);
+    }
+
+    _destroyFocusTracking() {
+        for (const actor of this._pendingWindowActors) safe(() => actor.disconnectObject(this));
+        this._pendingWindowActors.clear();
+        this.setPendingFocusWindow(null);
+    }
+}
+
+/** Shared base handler for Workspace Switch modes: manages `WorkspaceAnimationController` lifecycle hooks. */
+export class WorkspaceSwitchBaseHandler {
+    constructor(ext) {
+        this._ext = ext;
+        this._isSwitchingWorkspace = false;
+    }
+
+    get isSwitching() { return this._isSwitchingWorkspace; }
+
+    init(injectionManager) {
+        const handler = this;
+        injectionManager.overrideMethod(WorkspaceAnimationController.prototype, '_prepareWorkspaceSwitch', original => function (...args) {
+            handler._isSwitchingWorkspace = true;
+            handler._ext._applyMode('workspace-switch');
+            const res = original.apply(this, args);
+            handler._onSwitchStart?.(this._switchData);
+            return res;
+        });
+        injectionManager.overrideMethod(WorkspaceAnimationController.prototype, '_finishWorkspaceSwitch', original => function (...args) {
+            try {
+                handler._onSwitchPreFinish?.();
+                return original.apply(this, args);
+            } finally {
+                handler._onSwitchPostFinish?.();
+                handler._isSwitchingWorkspace = false;
+                const nextMode = handler._ext._getActiveMode();
+                if (!handler._ext._isOverviewWorkspaceCloneActive())
+                    handler._ext._restorePanelOpacity();
+                handler._ext._applyMode(nextMode);
+            }
+        });
+    }
+
+    destroy() { this._isSwitchingWorkspace = false; }
 }
