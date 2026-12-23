@@ -128,6 +128,22 @@ export class WorkspaceSwitchBelowWindowsHandler {
     /**
      * Clones sliding workspace backgrounds into `_wsSwitchBgLayer` beneath the stationary real panels.
      */
+    _isStaticMonitor(monitorGroup) {
+        const mon = monitorGroup._monitor ??
+            Main.layoutManager.monitors?.[monitorGroup.monitorIndex ?? 0];
+        if (!mon)
+            return false;
+
+        for (const [actor] of this._ext._managedPanels) {
+            if (!actor.visible)
+                continue;
+            const actorMon = Main.layoutManager.findMonitorForActor(actor);
+            if (!actorMon || actorMon.index === mon.index)
+                return false;
+        }
+        return true;
+    }
+
     _applySlidingBg(switchData) {
         const uiGroup = Main.layoutManager.uiGroup;
         if (!uiGroup || !switchData?.monitors?.length)
@@ -136,7 +152,7 @@ export class WorkspaceSwitchBelowWindowsHandler {
         this._createBgLayer(uiGroup, switchData);
 
         for (const monitorGroup of switchData.monitors) {
-            if ((monitorGroup._workspaceGroups?.length ?? 0) <= 1)
+            if (this._isStaticMonitor(monitorGroup))
                 continue;
 
             monitorGroup.set_style('background-color: transparent;');
@@ -262,9 +278,7 @@ export class WorkspaceSwitchBelowWindowsHandler {
             return;
 
         this._createBgLayer(uiGroup, switchData);
-        const switchingCount = switchData.monitors.filter(
-            mg => (mg._workspaceGroups?.length ?? 0) > 1
-        ).length;
+        const switchingCount = switchData.monitors.filter(mg => !this._isStaticMonitor(mg)).length;
         const bgGroup = Main.layoutManager._backgroundGroup;
         if (bgGroup && switchingCount >= (Main.layoutManager.monitors?.length ?? 1))
             bgGroup.visible = false;
@@ -272,7 +286,7 @@ export class WorkspaceSwitchBelowWindowsHandler {
         const activeWsIndex = global.workspace_manager.get_active_workspace_index();
 
         for (const monitorGroup of switchData.monitors) {
-            if ((monitorGroup._workspaceGroups?.length ?? 0) <= 1)
+            if (this._isStaticMonitor(monitorGroup))
                 continue;
 
             monitorGroup.set_style('background-color: transparent;');
