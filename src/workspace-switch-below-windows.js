@@ -176,7 +176,7 @@ export class WorkspaceSwitchBelowWindowsHandler {
                                 : [NaN, NaN];
                             let [tw, th] = src.has_allocation?.()
                                 ? src.get_transformed_size()
-                                :;
+                                : [NaN, NaN];
                             if ((!Number.isFinite(tw) || tw <= 0 || !Number.isFinite(th) || th <= 0) && mon) {
                                 tx = (monitorGroup.x ?? mon.x) + (wsGroup.x ?? 0) + (wsGroup.translation_x ?? 0);
                                 ty = (monitorGroup.y ?? mon.y) + (wsGroup.y ?? 0) + (wsGroup.translation_y ?? 0);
