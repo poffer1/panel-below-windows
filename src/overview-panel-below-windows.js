@@ -56,13 +56,16 @@ export class OverviewPanelBelowWindowsHandler {
                     if (handler._bgLayer)
                         handler._syncTransition(true);
                 };
+                const bgGeomTarget = {};
+                this._pbwBgGeomTarget = bgGeomTarget;
                 this.connectObject(
+                    'notify::allocation', syncWs,
                     'notify::scale-x', syncWs,
                     'notify::scale-y', syncWs,
                     'notify::translation-x', syncWs,
                     'notify::translation-y', syncWs,
                     'destroy', () => {
-                        try { this._background?.disconnectObject(handler); } catch {}
+                        try { this._background?.disconnectObject(bgGeomTarget); } catch {}
                         handler._destroyBgClone(this);
                         handler._workspaces.delete(this);
                     },
@@ -74,7 +77,7 @@ export class OverviewPanelBelowWindowsHandler {
                     'notify::scale-y', syncWs,
                     'notify::translation-x', syncWs,
                     'notify::translation-y', syncWs,
-                    handler
+                    bgGeomTarget
                 );
                 return res;
             }
@@ -462,6 +465,10 @@ export class OverviewPanelBelowWindowsHandler {
         this._teardownLayer();
 
         for (const ws of [...this._workspaces]) {
+            if (ws._pbwBgGeomTarget) {
+                try { ws._background?.disconnectObject(ws._pbwBgGeomTarget); } catch {}
+                delete ws._pbwBgGeomTarget;
+            }
             try { ws._background?.disconnectObject(this); } catch {}
             try { ws.disconnectObject(this); } catch {}
         }
