@@ -139,6 +139,18 @@ export class WorkspaceSwitchBelowWindowsHandler {
             monitorGroup.set_style('background-color: transparent;');
             this._transparentMonitorGroups.push(monitorGroup);
 
+            const mon = monitorGroup._monitor ??
+                Main.layoutManager.monitors?.[monitorGroup.monitorIndex ?? 0];
+            const monClip = new Clutter.Actor({
+                reactive: false,
+                clip_to_allocation: true,
+                x: mon ? Math.round(mon.x) : Math.round(monitorGroup.x),
+                y: mon ? Math.round(mon.y) : Math.round(monitorGroup.y),
+                width: mon ? Math.round(mon.width) : Math.round(monitorGroup.width || global.stage.width),
+                height: mon ? Math.round(mon.height) : Math.round(monitorGroup.height || global.stage.height),
+            });
+            this._wsSwitchBgLayer.add_child(monClip);
+
             for (const wsGroup of monitorGroup._workspaceGroups ?? []) {
                 if (!wsGroup.workspace)
                     continue;
@@ -162,37 +174,44 @@ export class WorkspaceSwitchBelowWindowsHandler {
                     const origOpacity = src.opacity;
                     src.opacity = 0;
                     const clone = new Clutter.Clone({ source: src, reactive: false });
-                    this._wsSwitchBgLayer.add_child(clone);
+                    monClip.add_child(clone);
                     return { src, clone, origOpacity };
                 });
 
-                const mon = monitorGroup._monitor ??
-                    Main.layoutManager.monitors?.[monitorGroup.monitorIndex ?? 0];
                 const syncLayers = () => {
                     try {
+                        const [wx, wy] = wsGroup.get_transformed_position();
+                        const [ww, wh] = wsGroup.get_transformed_size();
                         for (const { src, clone } of clones) {
                             let [tx, ty] = src.has_allocation?.()
                                 ? src.get_transformed_position()
-                                : [NaN, NaN];
+                                : [wx, wy];
                             let [tw, th] = src.has_allocation?.()
                                 ? src.get_transformed_size()
-                                : [NaN, NaN];
-                            if ((!Number.isFinite(tw) || tw <= 0 || !Number.isFinite(th) || th <= 0) && mon) {
-                                tx = (monitorGroup.x ?? mon.x) + (wsGroup.x ?? 0) + (wsGroup.translation_x ?? 0);
-                                ty = (monitorGroup.y ?? mon.y) + (wsGroup.y ?? 0) + (wsGroup.translation_y ?? 0);
-                                tw = mon.width;
-                                th = mon.height;
+                                : [ww, wh];
+
+                            if (!Number.isFinite(tx) || !Number.isFinite(ty)) {
+                                tx = wx;
+                                ty = wy;
                             }
+                            if (!Number.isFinite(tw) || tw <= 0)
+                                tw = mon?.width ?? ww;
+                            if (!Number.isFinite(th) || th <= 0)
+                                th = mon?.height ?? wh;
+
                             if (!Number.isFinite(tx) || !Number.isFinite(ty) ||
-                                !Number.isFinite(tw) || !Number.isFinite(th) || tw <= 0 || bh_check(th))
+                                !Number.isFinite(tw) || !Number.isFinite(th) || tw <= 0 || th <= 0)
                                 continue;
-                            clone.set_position(Math.round(tx), Math.round(ty));
+
+                            clone.set_position(
+                                Math.round(tx - monClip.x),
+                                Math.round(ty - monClip.y)
+                            );
                             clone.set_size(Math.round(tw), Math.round(th));
                             clone.visible = wsGroup.visible && src.visible;
                         }
                     } catch {}
                 };
-                const bh_check = h => h <= 0;
 
                 for (const { src } of clones) {
                     src.connectObject('notify::allocation', syncLayers, this);
