@@ -1,7 +1,9 @@
 # Panel Below Windows
 
 GNOME's top panel is great as it is, and this extension just tweaks it a little. It places the top panel **below** application windows so they can use the full screen height, while keeping panel buttons clickable and letting clicks pass through to the Desktop.
-![example-image](./image.png)
+![itermnal floats over panel area](./images/image.png)
+![overview mode starting](./images/image2.png)
+![workspace transition](./images/image3.png)
 
 ## Preset Modes
 
