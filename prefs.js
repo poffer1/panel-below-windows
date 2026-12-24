@@ -1,9 +1,8 @@
 import Adw from 'gi://Adw';
-import Gdk from 'gi://Gdk';
 import Gio from 'gi://Gio';
-import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
+import { CSS_SELECTORS, extractShadowAlpha, formatRgba, getCssProperty, parseBorder, parseRgba, setCssProperty, StylesheetManager } from './src/css-helpers.js';
 
 const PRESETS = [
     {
@@ -40,96 +39,37 @@ const PRESETS = [
 /**
  * Builds an `Adw.PreferencesGroup` of mutually exclusive `Gtk.CheckButton` rows bound to a GSettings string key.
  */
-function escapeRegex(str) {
-    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function trackSignal(cleanups, obj, sig, cb) {
+    const id = obj.connect(sig, cb);
+    cleanups.push(() => obj.disconnect(id));
 }
 
-function getCssProperty(css, selector, prop, fallback) {
-    const blockRegex = new RegExp(`${escapeRegex(selector)}\\s*\\{([^}]*)\\}`);
-    const blockMatch = css.match(blockRegex);
-    if (!blockMatch)
-        return fallback;
-    const propRegex = new RegExp(`(?:^|;|\\s)${escapeRegex(prop)}\\s*:\\s*([^;]+);`);
-    const propMatch = blockMatch[1].match(propRegex);
-    return propMatch ? propMatch[1].trim() : fallback;
-}
-
-function setCssProperty(css, selector, prop, value) {
-    const blockRegex = new RegExp(`(${escapeRegex(selector)}\\s*\\{)([^}]*)(\\})`);
-    return css.replace(blockRegex, (_match, open, body, close) => {
-        const propRegex = new RegExp(`(\\s*${escapeRegex(prop)}\\s*:\\s*)([^;]+)(;)`);
-        if (propRegex.test(body))
-            return open + body.replace(propRegex, `$1${value}$3`) + close;
-        return `${open}${body.trimEnd()}\n    ${prop}: ${value};\n${close}`;
-    });
-}
-
-function parseRgba(str, fallback = 'rgba(0,0,0,0)') {
-    str = str === 'transparent' ? 'rgba(0,0,0,0)' : str;
-    const rgba = new Gdk.RGBA();
-    if (!rgba.parse(str))
-        rgba.parse(fallback);
-    return rgba;
-}
-
-function formatRgba(rgba) {
-    const r = Math.round(rgba.red * 255);
-    const g = Math.round(rgba.green * 255);
-    const b = Math.round(rgba.blue * 255);
-    const a = Number(rgba.alpha.toFixed(2));
-    return `rgba(${r}, ${g}, ${b}, ${a})`;
-}
-
-const parseBorder = s => { const m = s.match(/^(\d+)px\s+\w+\s+(.+)$/); return m ? [+m[1], m[2]] : [0, '#fff']; };
-function extractShadowAlpha(shadowStr, fallback = 0.6) {
-    const match = shadowStr.match(/rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([0-9.]+)\s*\)/);
-    return match ? parseFloat(match[1]) : fallback;
-}
-
-function addRadioOptionGroup(page, settings, { title, description, key, options }) {
-    const group = new Adw.PreferencesGroup({
-        title,
-        description,
-    });
+function addRadioOptionGroup(page, settings, cleanups, { title, description, key, options }) {
+    const group = new Adw.PreferencesGroup({ title, description });
     page.add(group);
-
     const currentValue = settings.get_string(key);
     let leaderButton = null;
     const buttonsByValue = new Map();
 
-    for (const { value, label } of options) {
-        const radio = new Gtk.CheckButton({
-            valign: Gtk.Align.CENTER,
-            active: value === currentValue,
-        });
+    for (const { value, label, subtitle } of options) {
+        const radio = new Gtk.CheckButton({ valign: Gtk.Align.CENTER, active: value === currentValue });
+        if (leaderButton) radio.set_group(leaderButton);
+        else leaderButton = radio;
 
-        if (leaderButton)
-            radio.set_group(leaderButton);
-        else
-            leaderButton = radio;
-
-        const row = new Adw.ActionRow({
-            title: label,
-            activatable_widget: radio,
-        });
+        const row = new Adw.ActionRow({ title: label, subtitle: subtitle ?? '', activatable_widget: radio });
         row.add_prefix(radio);
-
         radio.connect('toggled', () => {
             if (radio.get_active() && settings.get_string(key) !== value)
                 settings.set_string(key, value);
         });
-
         buttonsByValue.set(value, radio);
         group.add(row);
     }
 
-    settings.connect(`changed::${key}`, () => {
-        const updated = settings.get_string(key);
-        const btn = buttonsByValue.get(updated);
-        if (btn && !btn.get_active())
-            btn.set_active(true);
+    trackSignal(cleanups, settings, `changed::${key}`, () => {
+        const btn = buttonsByValue.get(settings.get_string(key));
+        if (btn && !btn.get_active()) btn.set_active(true);
     });
-
     return group;
 }
 
@@ -156,8 +96,10 @@ export default class PanelBelowWindowsPreferences extends ExtensionPreferences {
     /**
      * Populates the Libadwaita preferences window with Presets, Options, and Custom mode groups.
      */
-    fillPreferencesWindow(window) {
+    async fillPreferencesWindow(window) {
         const settings = this.getSettings();
+        const cleanups = [];
+        window.connect('close-request', () => { cleanups.forEach(fn => fn()); cleanups.length = 0; return false; });
 
         const page = new Adw.PreferencesPage({
             title: 'General',
@@ -204,7 +146,7 @@ export default class PanelBelowWindowsPreferences extends ExtensionPreferences {
             uiGroupPaddingRow.set_sensitive(mode === 'ui-group' || mode === 'ui-group-below-windows');
         };
         updatePaddingRowSensitivity();
-        settings.connect('changed::overview-mode', updatePaddingRowSensitivity);
+        trackSignal(cleanups, settings, 'changed::overview-mode', updatePaddingRowSensitivity);
         optionsGroup.add(uiGroupPaddingRow);
 
         const stationaryBgRow = new Adw.SwitchRow({
@@ -222,7 +164,7 @@ export default class PanelBelowWindowsPreferences extends ExtensionPreferences {
             stationaryBgRow.set_sensitive(settings.get_string('workspace-switch-mode') === 'reparent-below-windows');
         };
         updateStationaryBgSensitivity();
-        settings.connect('changed::workspace-switch-mode', updateStationaryBgSensitivity);
+        trackSignal(cleanups, settings, 'changed::workspace-switch-mode', updateStationaryBgSensitivity);
         optionsGroup.add(stationaryBgRow);
 
         const desktopCloneRow = new Adw.SwitchRow({
@@ -235,44 +177,16 @@ export default class PanelBelowWindowsPreferences extends ExtensionPreferences {
             if (settings.get_string('desktop-mode') !== targetMode)
                 settings.set_string('desktop-mode', targetMode);
         });
-        settings.connect('changed::desktop-mode', () => {
+        trackSignal(cleanups, settings, 'changed::desktop-mode', () => {
             const isClone = settings.get_string('desktop-mode') === 'clone-below';
             if (desktopCloneRow.active !== isClone)
                 desktopCloneRow.active = isClone;
         });
         optionsGroup.add(desktopCloneRow);
 
-        const defaultCssFile = this.dir.get_child('stylesheet.css');
-        const userConfigDir = Gio.File.new_for_path(
-            GLib.build_filenamev([GLib.get_user_config_dir(), this.uuid])
-        );
-        const userCssFile = userConfigDir.get_child('stylesheet.css');
-
-        const defaultCss = new TextDecoder().decode(defaultCssFile.load_contents(null)[1]);
+        const styleManager = new StylesheetManager(this.dir, this.uuid);
         let syncingUi = false;
-
-        const readCss = () => {
-            try {
-                if (userCssFile.query_exists(null))
-                    return new TextDecoder().decode(userCssFile.load_contents(null)[1]);
-            } catch {
-                // Fall back to bundled defaults
-            }
-            return defaultCss;
-        };
-
-        const updateCss = mutator => {
-            if (syncingUi)
-                return;
-            GLib.mkdir_with_parents(userConfigDir.get_path(), 0o755);
-            userCssFile.replace_contents(
-                new TextEncoder().encode(mutator(readCss())),
-                null,
-                false,
-                Gio.FileCreateFlags.REPLACE_DESTINATION,
-                null
-            );
-        };
+        const updateCss = mutator => { if (!syncingUi) styleManager.updateCss(mutator); };
 
         const resetBtn = new Gtk.Button({ label: 'Reset', valign: Gtk.Align.CENTER });
         resetBtn.add_css_class('flat');
@@ -287,13 +201,7 @@ export default class PanelBelowWindowsPreferences extends ExtensionPreferences {
         appearanceExpander.add_suffix(resetBtn);
         styleGroup.add(appearanceExpander);
 
-        const panelSel = '#panel,\n#panel:overview';
-        const fgSel = '#panel .panel-button,\n#panel .panel-button .system-status-icon,\n#panel .panel-button StIcon';
-        const fgHoverSel = '#panel .panel-button:hover,\n#panel .panel-button:hover .system-status-icon,\n#panel .panel-button:hover StIcon';
-        const fgActiveSel = '#panel .panel-button:active,\n#panel .panel-button:active .system-status-icon,\n#panel .panel-button:active StIcon';
-        const btnSel = '#panel .panel-button';
-        const btnHoverSel = '#panel .panel-button:hover';
-        const btnActiveSel = '#panel .panel-button:active';
+        const { panel: panelSel, fg: fgSel, fgHover: fgHoverSel, fgActive: fgActiveSel, btn: btnSel, btnHover: btnHoverSel, btnActive: btnActiveSel } = CSS_SELECTORS;
 
         const addSpin = (title, lower, upper, step, digits, onChange) => {
             const r = new Adw.SpinRow({ title, digits, adjustment: new Gtk.Adjustment({ lower, upper, step_increment: step }) });
@@ -364,19 +272,11 @@ export default class PanelBelowWindowsPreferences extends ExtensionPreferences {
             } finally { syncingUi = false; }
         };
 
-        syncControls(readCss());
-        resetBtn.connect('clicked', () => {
-            try {
-                if (userCssFile.query_exists(null))
-                    userCssFile.delete(null);
-            } catch (e) {
-                logError(e, 'Failed to remove user stylesheet.css');
-            }
-            syncControls(defaultCss);
-        });
+        syncControls(await styleManager.readCss());
+        resetBtn.connect('clicked', async () => syncControls(await styleManager.resetCss()));
 
         // 2. Custom Radio Button Groups (Shown only when 'Custom' preset is selected)
-        const overviewGroup = addRadioOptionGroup(page, settings, {
+        const overviewGroup = addRadioOptionGroup(page, settings, cleanups, {
             title: 'Overview Behavior',
             description: 'Configure how panels are displayed when Overview is open.',
             key: 'overview-mode',
@@ -399,7 +299,7 @@ export default class PanelBelowWindowsPreferences extends ExtensionPreferences {
             ],
         });
 
-        const wsSwitchGroup = addRadioOptionGroup(page, settings, {
+        const wsSwitchGroup = addRadioOptionGroup(page, settings, cleanups, {
             title: 'Workspace Switch Behavior',
             description: 'Configure how panels transition during horizontal workspace animations.',
             key: 'workspace-switch-mode',
@@ -465,6 +365,6 @@ export default class PanelBelowWindowsPreferences extends ExtensionPreferences {
         };
 
         for (const key of ['overview-mode', 'workspace-switch-mode'])
-            settings.connect(`changed::${key}`, syncPresetSelection);
+            trackSignal(cleanups, settings, `changed::${key}`, syncPresetSelection);
     }
 }

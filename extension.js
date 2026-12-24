@@ -603,6 +603,7 @@ export default class PanelBelowWindowsExtension extends Extension {
      * Called by: Internally in `extension.js` (`_syncManagedPanels`, `_syncInputRegions`,
      * and `_restorePanelsToUiGroup`).
      */
+    // Mutate _trackedActors directly: removeChrome/addChrome reparents actors into uiGroup and alters Z-order.
     _setActorChromeProps(actor, { affectsStruts, affectsInputRegion }) {
         const lm = Main.layoutManager;
         const idx = lm._findActor(actor);
@@ -729,6 +730,7 @@ export default class PanelBelowWindowsExtension extends Extension {
 
         for (const widget of activeWidgets) {
             if (!this._trackedButtons.has(widget)) {
+                // Use _trackActor instead of addChrome so panel buttons stay inside their panel box containers.
                 lm._trackActor(widget, {
                     affectsStruts: false,
                     affectsInputRegion: true,
