@@ -1,5 +1,7 @@
 import Meta from 'gi://Meta';
 import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
+import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { Extension, InjectionManager } from 'resource:///org/gnome/shell/extensions/extension.js';
 
@@ -171,6 +173,67 @@ export default class PanelBelowWindowsExtension extends Extension {
             'notify::allocation', () => this._scheduleModeSync(),
             this
         );
+
+        const theme = St.ThemeContext.get_for_stage(global.stage).get_theme();
+        const userConfigDir = Gio.File.new_for_path(
+            GLib.build_filenamev([GLib.get_user_config_dir(), this.uuid])
+        );
+        this._defaultCssFile = this.dir.get_child('stylesheet.css');
+        this._userCssFile = userConfigDir.get_child('stylesheet.css');
+        this._activeCssFile = this._userCssFile.query_exists(null)
+            ? this._userCssFile
+            : this._defaultCssFile;
+
+        if (theme && this._activeCssFile === this._userCssFile) {
+            try {
+                theme.unload_stylesheet(this._defaultCssFile);
+                theme.load_stylesheet(this._userCssFile);
+            } catch (e) {
+                logError(e, 'Failed to load user stylesheet.css');
+            }
+        }
+
+        GLib.mkdir_with_parents(userConfigDir.get_path(), 0o755);
+        this._cssMonitor = userConfigDir.monitor_directory(Gio.FileMonitorFlags.NONE, null);
+        this._cssMonitor.connectObject(
+            'changed', (_monitor, file, _otherFile, eventType) => {
+                if (file?.get_basename() !== 'stylesheet.css')
+                    return;
+
+                if (eventType === Gio.FileMonitorEvent.CHANGES_DONE_HINT ||
+                    eventType === Gio.FileMonitorEvent.CREATED ||
+                    eventType === Gio.FileMonitorEvent.DELETED) {
+                    this._reloadStylesheet();
+                }
+            },
+            this
+        );
+    }
+
+    /**
+     * Reloads `stylesheet.css` into the active `St.Theme` when edited externally (e.g., by prefs.js)
+     * and schedules an input region refresh in case margins or radii changed.
+     */
+    _reloadStylesheet() {
+        const theme = St.ThemeContext.get_for_stage(global.stage).get_theme();
+        if (!theme)
+            return;
+
+        const nextFile = this._userCssFile?.query_exists(null)
+            ? this._userCssFile
+            : this._defaultCssFile;
+
+        try {
+            if (this._activeCssFile)
+                theme.unload_stylesheet(this._activeCssFile);
+            if (nextFile)
+                theme.load_stylesheet(nextFile);
+
+            this._activeCssFile = nextFile;
+            this._scheduleInputRegionSync();
+        } catch (e) {
+            logError(e, 'Failed to reload stylesheet.css');
+        }
     }
 
     /**
@@ -190,6 +253,24 @@ export default class PanelBelowWindowsExtension extends Extension {
             GLib.source_remove(this._inputSyncIdleId);
             this._inputSyncIdleId = 0;
         }
+
+        if (this._cssMonitor) {
+            this._cssMonitor.disconnectObject(this);
+            this._cssMonitor.cancel();
+            this._cssMonitor = null;
+        }
+
+        const theme = St.ThemeContext.get_for_stage(global.stage).get_theme();
+        if (theme && this._activeCssFile === this._userCssFile) {
+            try {
+                theme.unload_stylesheet(this._userCssFile);
+            } catch {
+                // Ignore if already unloaded
+            }
+        }
+        this._defaultCssFile = null;
+        this._userCssFile = null;
+        this._activeCssFile = null;
 
         this._desktopHandler?.destroy();
         this._overviewHandler?.destroy();

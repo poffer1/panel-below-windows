@@ -44,5 +44,41 @@
       <summary>Keep wallpaper stationary during workspace switch</summary>
       <description>When Workspace switch mode is 'reparent-below-windows', keep the wallpaper fixed instead of sliding it underneath the panel.</description>
     </key>
+
+    <key name="panel-transparent" type="b">
+      <default>true</default>
+      <summary>Transparent panel background</summary>
+      <description>Make the top panel background completely transparent on the desktop and in Overview.</description>
+    </key>
+
+    <key name="panel-floating" type="b">
+      <default>false</default>
+      <summary>Floating panel</summary>
+      <description>Add top and side margins with rounded corners to the panel.</description>
+    </key>
+
+    <key name="panel-floating-margin" type="i">
+      <default>6</default>
+      <summary>Floating margin (px)</summary>
+      <description>Margin around the panel when floating mode is enabled.</description>
+    </key>
+
+    <key name="panel-floating-radius" type="i">
+      <default>14</default>
+      <summary>Floating border radius (px)</summary>
+      <description>Corner radius of the panel when floating mode is enabled.</description>
+    </key>
+
+    <key name="panel-white-text" type="b">
+      <default>true</default>
+      <summary>Force white text and icons with shadow</summary>
+      <description>Forces white text, icons, and workspace dots with a dark drop shadow for readability over wallpapers.</description>
+    </key>
+
+    <key name="panel-pill-buttons" type="b">
+      <default>false</default>
+      <summary>Pill-shaped button highlights</summary>
+      <description>Add rounded pill hover and active background tints to panel buttons.</description>
+    </key>
   </schema>
 </schemalist>

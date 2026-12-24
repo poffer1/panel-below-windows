@@ -1,52 +1,60 @@
-/* Floating top panel with rounded corners and top/side offset */
-#panel {
-    /* margin: 6px 8px 0 8px; */
-    /* border-radius: 14px; */
-    background-color: rgba(0, 0, 0, 0.2);
-}
-
-
-/* Keep the panel background consistent in the Overview */
+/* ---------------- panel: background, margin and radius ------------- */
+#panel,
 #panel:overview {
-    background-color: rgba(0, 0, 0, 0.2);
+    background-color: transparent;
+    margin: 7px 8px 0 8px;
+    padding: 5px;
+    border: 0px solid -st-accent-fg-color;
+    /* color: -st-accent-fg-color; */
+    border-radius: 30px;
 }
 
-
-/* Force panel text and symbolic icons to white */
+/* ---------------- button fg: color and shadow ------------- */
 #panel .panel-button,
 #panel .panel-button .system-status-icon,
 #panel .panel-button StIcon {
-    color: #ffffff;
+    margin: 0px 1px 0px 1px;
+    color: -st-accent-fg-color;
     icon-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
 }
 
-/* Keep buttons completely transparent at rest */
-#panel .panel-button {
-    background-color: transparent;
-    /* border-radius: 99px; */
+/* hover */
+#panel .panel-button:hover,
+#panel .panel-button:hover .system-status-icon,
+#panel .panel-button:hover StIcon {
+    color: rgba(255, 55, 55, 1);
 }
 
-/* Brighter white tint on hover */
-#panel .panel-button:hover {
-    color: #ffffff;
-    /* background-color: rgba(255, 255, 255, 0.2); */
-}
-
-/* Slightly brighter when clicked or open */
+/* active */
 #panel .panel-button:active,
-#panel .panel-button:overview,
-#panel .panel-button:focus,
-#panel .panel-button:checked {
-    color: #ffffff;
-    /* background-color: rgba(255, 250, 250, 0.3); */
+#panel .panel-button:active .system-status-icon,
+#panel .panel-button:active StIcon {
+    color: rgba(225, 25, 255, 1);
 }
 
-/* Make the workspace indicator pill and dots white */
+/* pill */
 #panel .workspace-dot {
-    background-color: #ffffff;
-    /* box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); */
+    background-color: -st-accent-color;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+    border: 1px solid -st-accent-fg-color;
 }
 
+/* ------------- button bg: color, shadow and radius ------------- */
+#panel .panel-button {
+    border-radius: 30px;
+    background-color: rgba(255, 120, 0, 0.01);
+    box-shadow: 0px 10px 30px rgba(0, 0, 0, 0.3);
+    border: 2px solid -st-accent-color;
+}
 
+/* hover */
+#panel .panel-button:hover {
+    background-color: rgba(53, 193, 241, 0.5);
+}
+
+/* active (pressed) */
+#panel .panel-button:active {
+    background-color: rgba(26, 197, 81, 0.7);
+}
 
